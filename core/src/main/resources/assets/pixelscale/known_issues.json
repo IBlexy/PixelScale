@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modWarnings": [
+    {
+      "modId": "distanthorizons",
+      "title": "Distant Horizons LOD Depth Limitation",
+      "summary": "Distant Horizons renders distant LOD terrain into its own depth buffer outside Minecraft/Iris depthtex0, which can cause horizon warping during Frame Generation.",
+      "workaround": "If distant mountains warp while moving, test with Depth Reprojection set to OFF (Expert tab) or use 2x FG at Native 100%."
+    }
+  ]
+}

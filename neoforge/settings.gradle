@@ -1,0 +1,29 @@
+pluginManagement {
+	repositories {
+		gradlePluginPortal()
+		maven {
+			name = 'NeoForged'
+			url = 'https://maven.neoforged.net/releases'
+		}
+		maven {
+			name = 'MinecraftForge'
+			url = 'https://maven.minecraftforge.net/'
+		}
+		mavenCentral()
+	}
+}
+
+plugins {
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'pixelscale-neoforge'
+
+include ':forge-1_20_1'
+project(':forge-1_20_1').projectDir = file('versions/forge-1.20.1')
+
+for (String ver : ['1.21.1', '1.21.4', '1.21.8', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4', '26.4.1']) {
+	String subName = ":nf-${ver.replace('.', '_')}"
+	include subName
+	project(subName).projectDir = file("versions/nf-${ver}")
+}

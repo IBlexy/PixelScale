@@ -1,0 +1,56 @@
+name: PixelScale 35-Target Build & Mixin Bytecode Audit
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-all-35-targets:
+    name: Build & Audit Fabric (12) + NeoForge (11) + Forge (12)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17, 21, and 25 Toolchains
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: |
+            17
+            21
+            25
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build & Audit Fabric (MC 1.20.1 - 26.4.1, 12 JARs)
+        run: ./gradlew clean buildAll --no-daemon
+
+      - name: Build & Audit NeoForge (MC 1.21.1 - 26.4.1, 11 JARs) + Legacy Forge (1.20.1, 1 JAR)
+        run: ./gradlew -p neoforge buildAll --no-daemon
+
+      - name: Build & Audit Forge (MC 1.21.1 - 26.4.1, 11 JARs)
+        run: ./gradlew -p forge buildAll --no-daemon
+
+      - name: Verify All 35 Release JARs
+        shell: bash
+        run: |
+          count=$(ls -1 build/release/*.jar | wc -l)
+          echo "Built release JAR count: $count"
+          ls -lh build/release/*.jar
+          if [ "$count" -ne 35 ]; then
+            echo "Expected 35 JARs (12 Fabric + 11 NeoForge + 12 Forge), found $count"
+            exit 1
+          fi
+
+      - name: Upload 35 Release JARs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixelscale-release-jars
+          path: build/release/*.jar

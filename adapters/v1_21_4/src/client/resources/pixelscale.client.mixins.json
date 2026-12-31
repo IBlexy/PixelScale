@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "package": "com.pixelscale.client.mixin",
+  "plugin": "com.pixelscale.client.mixin.PixelScaleMixinPlugin",
+  "compatibilityLevel": "${java_compat}",
+  "client": [
+    "LevelRendererAccessor",
+    "MinecraftAccessor",
+    "MixinDebugScreenOverlay",
+    "MixinGameRenderer",
+    "MixinSodiumOptionsGUI",
+    "MixinVideoSettingsScreen"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

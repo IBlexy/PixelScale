@@ -1,0 +1,22 @@
+plugins {
+	id 'net.neoforged.moddev' version "${moddev_version}" apply false
+	id 'net.neoforged.moddev.legacyforge' version "${moddev_version}" apply false
+}
+
+tasks.register('clean') {
+	doLast {
+		delete layout.buildDirectory
+	}
+}
+
+tasks.register('buildAll') {
+	group = 'build'
+	description = 'Builds, tests, and collects release JARs for NeoForge (1.21.1-26.3) and Legacy Forge (1.20.1).'
+	dependsOn subprojects.collect { "${it.path}:collectReleaseJar" }
+}
+
+tasks.register('testAll') {
+	group = 'verification'
+	description = 'Runs unit + Mixin bytecode audit tests across NeoForge (1.21.1-26.3) and Legacy Forge (1.20.1).'
+	dependsOn subprojects.collect { "${it.path}:test" }
+}

@@ -1,0 +1,209 @@
+import groovy.json.JsonOutput
+
+apply plugin: 'java'
+apply plugin: 'net.neoforged.moddev'
+
+def repoRoot = rootProject.projectDir.parentFile
+def mcVersion = project.property('minecraft_version').toString()
+def nfVersion = project.property('neoforge_version').toString()
+def adapterName = project.property('adapter').toString()
+def nfAdapter = project.findProperty('nf_adapter')?.toString() ?: adapterName
+def javaRelease = Integer.parseInt(project.property('java_version').toString())
+def modVer = rootProject.property('mod_version').toString()
+def sodiumVer = project.findProperty('sodium_neoforge_version')?.toString() ?: ''
+def sodiumApiVer = project.findProperty('sodium_api_version')?.toString() ?: ''
+def hasSodiumApi = project.findProperty('has_sodium_api')?.toString() == 'true'
+def nfDep = project.property('neoforge_dep').toString()
+def mcRange = project.property('mc_range').toString()
+
+version = "${modVer}+mc${mcVersion}"
+group = rootProject.property('maven_group').toString()
+
+base {
+	archivesName = rootProject.property('archives_base_name').toString()
+}
+
+def nfOverrideJavaDir = new File(repoRoot, "neoforge/src-neoforge/${nfAdapter}/java")
+def overrideRelPaths = ['com/pixelscale/client/compat/ModMenuCompat.java',
+						'com/pixelscale/client/PixelScaleClient.java',
+						'com/pixelscale/client/gui/PixelScaleHud.java'] as Set
+if (nfOverrideJavaDir.exists()) {
+	fileTree(nfOverrideJavaDir).each { File f ->
+		overrideRelPaths.add(nfOverrideJavaDir.toPath().relativize(f.toPath()).toString().replace('\\', '/'))
+	}
+}
+if (!hasSodiumApi) {
+	overrideRelPaths.add('com/pixelscale/client/compat/PixelScaleSodiumConfig.java')
+}
+
+def stagedSharedJavaDir = layout.buildDirectory.dir('staged/sharedJava')
+def extraDirs = []
+if (project.hasProperty('extra_adapters') && project.property('extra_adapters').toString().trim()) {
+	for (String extra : project.property('extra_adapters').toString().split(',')) {
+		def d = extra.trim()
+		if (d) {
+			def f = new File(repoRoot, "${d}/src/client/java")
+			if (f.exists()) extraDirs << f
+		}
+	}
+}
+
+def stageSharedJava = tasks.register('stageSharedJava', Sync) {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	from(nfOverrideJavaDir)
+	from(new File(repoRoot, 'core/src/client/java')) {
+		for (String p : overrideRelPaths) exclude p
+	}
+	from(new File(repoRoot, 'platform/fabric-common/src/client/java')) {
+		for (String p : overrideRelPaths) exclude p
+	}
+	for (File ed : extraDirs) {
+		from(ed) {
+			for (String p : overrideRelPaths) exclude p
+		}
+	}
+	def sharedAdapterJava = new File(repoRoot, "adapters/${adapterName}/src/client/java")
+	if (sharedAdapterJava.exists()) {
+		from(sharedAdapterJava) {
+			for (String p : overrideRelPaths) exclude p
+		}
+	}
+	into(stagedSharedJavaDir)
+}
+
+sourceSets {
+	main {
+		java.srcDirs = [stagedSharedJavaDir]
+		resources {
+			srcDirs = [
+				new File(repoRoot, 'core/src/main/resources'),
+				new File(repoRoot, 'core/src/client/resources'),
+				new File(repoRoot, "adapters/${adapterName}/src/client/resources"),
+				new File(repoRoot, 'neoforge/src-neoforge/common-resources')
+			]
+			exclude 'fabric.mod.json'
+		}
+	}
+	test {
+		java.srcDirs = [new File(repoRoot, 'core/src/test/java')]
+		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+		runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+	}
+}
+
+tasks.named('compileJava') {
+	dependsOn(stageSharedJava)
+}
+
+neoForge {
+	version = nfVersion
+
+	mods {
+		"pixelscale" {
+			sourceSet(sourceSets.main)
+		}
+	}
+}
+
+repositories {
+	mavenLocal()
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'CaffeineMC'
+				url = 'https://maven.caffeinemc.net/releases'
+			}
+		}
+		filter {
+			includeGroup 'net.caffeinemc'
+		}
+	}
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'Modrinth'
+				url = 'https://api.modrinth.com/maven'
+			}
+		}
+		filter {
+			includeGroup 'maven.modrinth'
+		}
+	}
+}
+
+dependencies {
+	if (hasSodiumApi && sodiumApiVer) {
+		compileOnly "net.caffeinemc:sodium-neoforge-api:${sodiumApiVer}"
+	} else if (sodiumVer) {
+		compileOnly "maven.modrinth:sodium:${sodiumVer}"
+	}
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test) {
+	useJUnitPlatform()
+}
+
+def javaCompat = "JAVA_${javaRelease}"
+
+tasks.named('processResources', ProcessResources) {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	inputs.property 'mod_version', project.version.toString()
+	inputs.property 'mc_version', mcVersion
+	inputs.property 'neoforge_dep', nfDep
+	inputs.property 'mc_range', mcRange
+	inputs.property 'java_compat', javaCompat
+	inputs.property 'has_sodium_api', hasSodiumApi
+
+	filesMatching('META-INF/neoforge.mods.toml') {
+		expand(
+			mod_version: project.version.toString(),
+			neoforge_dep: nfDep,
+			mc_range: mcRange
+		)
+	}
+	filesMatching('pixelscale.client.mixins.json') {
+		expand(java_compat: javaCompat)
+	}
+	filesMatching('pixelscale-meta.properties') {
+		expand(mod_version: modVer, mc_version: mcVersion)
+	}
+	doLast {
+		def nfToml = new File(destinationDir, 'META-INF/neoforge.mods.toml')
+		if (nfToml.exists() && hasSodiumApi) {
+			def text = nfToml.getText('UTF-8')
+			if (!text.contains('sodium:config_api_user')) {
+				text += "\n[modproperties.pixelscale]\n\"sodium:config_api_user\" = \"com.pixelscale.client.compat.PixelScaleSodiumConfig\"\n"
+				nfToml.write(text, 'UTF-8')
+			}
+		}
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = javaRelease
+}
+
+java {
+	def jv = JavaVersion.toVersion(javaRelease)
+	sourceCompatibility = jv
+	targetCompatibility = jv
+}
+
+tasks.named('jar', Jar) {
+	def licenseFile = new File(repoRoot, 'LICENSE')
+	if (licenseFile.exists()) {
+		from(licenseFile) {
+			rename { "${it}_pixelscale" }
+		}
+	}
+}
+
+tasks.register('collectReleaseJar', Copy) {
+	dependsOn tasks.named('build')
+	from(tasks.named('jar').map { it.archiveFile })
+	into(new File(repoRoot, 'build/release'))
+	rename { "pixelscale-${modVer}+mc${mcVersion}-neoforge.jar" }
+}

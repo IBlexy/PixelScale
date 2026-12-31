@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+clientSideOnly=true
+
+[[mods]]
+modId="pixelscale"
+version="${mod_version}"
+displayName="PixelScale"
+logoFile="assets/pixelscale/icon.png"
+authors="PixelKingdom"
+displayTest="IGNORE_ALL_VERSION"
+description='''Iris-compatible OpenGL Frame Generation (LSFG-style 2x/3x/4x smoothness) and AMD FidelityFX FSR 3 / FSR 1.0 upscaler with native HUD protection.'''
+
+[[dependencies.pixelscale]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.pixelscale]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="CLIENT"

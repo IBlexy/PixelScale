@@ -1,0 +1,7 @@
+plugins {
+	id 'net.minecraftforge.gradle' version '7.0.40' apply false
+}
+
+tasks.register('buildAll') {
+	dependsOn subprojects.collect { "${it.path}:collectReleaseJar" }
+}

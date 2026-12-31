@@ -1,0 +1,140 @@
+apply plugin: 'java'
+apply plugin: 'net.neoforged.moddev.legacyforge'
+
+def repoRoot = rootProject.projectDir.parentFile
+def mcVersion = '1.20.1'
+def forgeVer = '47.4.28'
+def javaRelease = 17
+def modVer = rootProject.property('mod_version').toString()
+
+version = "${modVer}+mc${mcVersion}"
+group = rootProject.property('maven_group').toString()
+
+base {
+	archivesName = rootProject.property('archives_base_name').toString()
+}
+
+def forgeSrcDir = new File(repoRoot, 'neoforge/src-forge-1_20_1/java')
+def overrideRelPaths = [
+	'com/pixelscale/client/compat/ModMenuCompat.java',
+	'com/pixelscale/client/PixelScaleClient.java',
+	'com/pixelscale/client/gui/PixelScaleHud.java',
+	'com/pixelscale/client/mixin/PixelScaleMixinPlugin.java',
+	'com/pixelscale/client/mixin/MixinSodiumOptionsGUI.java'
+] as Set
+fileTree(forgeSrcDir).each { File f ->
+	overrideRelPaths.add(forgeSrcDir.toPath().relativize(f.toPath()).toString().replace('\\', '/'))
+}
+
+def stagedSharedJavaDir = layout.buildDirectory.dir('staged/sharedJava')
+def stageSharedJava = tasks.register('stageSharedJava', Sync) {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	from(forgeSrcDir)
+	from(new File(repoRoot, 'core/src/client/java')) {
+		for (String p : overrideRelPaths) exclude p
+	}
+	from(new File(repoRoot, 'platform/fabric-classicgl-osx/src/client/java')) {
+		for (String p : overrideRelPaths) exclude p
+	}
+	from(new File(repoRoot, 'platform/fabric-1_20_base/src/client/java')) {
+		for (String p : overrideRelPaths) exclude p
+	}
+	from(new File(repoRoot, 'adapters/v1_20_1/src/client/java')) {
+		for (String p : overrideRelPaths) exclude p
+	}
+	into(stagedSharedJavaDir)
+}
+
+sourceSets {
+	main {
+		java.srcDirs = [stagedSharedJavaDir]
+		resources {
+			srcDirs = [
+				new File(repoRoot, 'core/src/main/resources'),
+				new File(repoRoot, 'core/src/client/resources'),
+				new File(repoRoot, 'neoforge/src-forge-1_20_1/resources')
+			]
+			exclude 'fabric.mod.json'
+		}
+	}
+	test {
+		java.srcDirs = [new File(repoRoot, 'core/src/test/java')]
+		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+		runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+	}
+}
+
+tasks.named('compileJava') {
+	dependsOn(stageSharedJava)
+}
+
+legacyForge {
+	version = "${mcVersion}-${forgeVer}"
+
+	mods {
+		"pixelscale" {
+			sourceSet(sourceSets.main)
+		}
+	}
+}
+
+mixin {
+	add sourceSets.main, 'pixelscale.refmap.json'
+	config 'pixelscale.client.mixins.json'
+}
+
+dependencies {
+	annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test) {
+	useJUnitPlatform()
+}
+
+tasks.named('processResources', ProcessResources) {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	inputs.property 'mod_version', project.version.toString()
+	inputs.property 'mc_version', mcVersion
+	inputs.property 'java_compat', "JAVA_${javaRelease}"
+
+	filesMatching('META-INF/mods.toml') {
+		expand(mod_version: project.version.toString())
+	}
+	filesMatching('pixelscale.client.mixins.json') {
+		expand(java_compat: "JAVA_${javaRelease}")
+	}
+	filesMatching('pixelscale-meta.properties') {
+		expand(mod_version: modVer, mc_version: mcVersion)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = javaRelease
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_17
+	targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.named('jar', Jar) {
+	manifest.attributes([
+		'MixinConfigs': 'pixelscale.client.mixins.json'
+	])
+	def licenseFile = new File(repoRoot, 'LICENSE')
+	if (licenseFile.exists()) {
+		from(licenseFile) {
+			rename { "${it}_pixelscale" }
+		}
+	}
+}
+
+tasks.register('collectReleaseJar', Copy) {
+	dependsOn tasks.named('build'), tasks.named('reobfJar')
+	from(tasks.named('reobfJar'))
+	into(new File(repoRoot, 'build/release'))
+	rename { "pixelscale-${modVer}+mc${mcVersion}-forge.jar" }
+}

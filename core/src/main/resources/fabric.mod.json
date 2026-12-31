@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "pixelscale",
+  "version": "${version}",
+  "name": "PixelScale",
+  "description": "Iris-compatible OpenGL Frame Generation (LSFG-style 2x smoothness) and AMD FidelityFX FSR 1.0 (EASU + RCAS) upscaler with HUD protection.",
+  "authors": [
+    "PixelKingdom"
+  ],
+  "license": "MIT",
+  "icon": "assets/pixelscale/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.pixelscale.client.PixelScaleClient"
+    ],
+    "modmenu": [
+      "com.pixelscale.client.compat.ModMenuCompat"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "pixelscale.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "*",
+    "java": ">=17",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "iris": "*",
+    "sodium": "*",
+    "modmenu": "*"
+  }
+}

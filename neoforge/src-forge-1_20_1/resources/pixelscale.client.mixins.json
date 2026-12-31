@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "com.pixelscale.client.mixin",
+  "compatibilityLevel": "${java_compat}",
+  "refmap": "pixelscale.refmap.json",
+  "client": [
+    "MinecraftAccessor",
+    "MixinDebugScreenOverlay",
+    "MixinGameRenderer",
+    "MixinGui",
+    "MixinVideoSettingsScreen"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

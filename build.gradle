@@ -1,0 +1,22 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
+}
+
+tasks.register('clean') {
+	doLast {
+		delete layout.buildDirectory
+	}
+}
+
+tasks.register('buildAll') {
+	group = 'build'
+	description = 'Builds, tests, and collects Fabric release JARs for all configured Minecraft versions.'
+	dependsOn subprojects.collect { "${it.path}:collectReleaseJar" }
+}
+
+tasks.register('testAll') {
+	group = 'verification'
+	description = 'Runs unit tests across all configured Minecraft versions.'
+	dependsOn subprojects.collect { "${it.path}:test" }
+}

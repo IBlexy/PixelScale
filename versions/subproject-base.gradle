@@ -1,0 +1,152 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+def mcVersion = project.property('minecraft_version').toString()
+def adapterName = project.property('adapter').toString()
+def javaRelease = Integer.parseInt(project.property('java_version').toString())
+def modVer = rootProject.property('mod_version').toString()
+
+version = "${modVer}+mc${mcVersion}"
+group = rootProject.property('maven_group').toString()
+
+base {
+	archivesName = rootProject.property('archives_base_name').toString()
+}
+
+repositories {
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Modrinth"
+				url = "https://api.modrinth.com/maven"
+			}
+		}
+		filter {
+			includeGroup "maven.modrinth"
+		}
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"pixelscale" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+def clientJavaDirs = [
+	rootProject.file('core/src/client/java'),
+	rootProject.file('platform/fabric-common/src/client/java'),
+	rootProject.file("adapters/${adapterName}/src/client/java")
+]
+def clientResDirs = [
+	rootProject.file('core/src/client/resources'),
+	rootProject.file("adapters/${adapterName}/src/client/resources")
+]
+if (project.hasProperty('extra_adapters') && project.property('extra_adapters').toString().trim()) {
+	for (String extra : project.property('extra_adapters').toString().split(',')) {
+		def dirName = extra.trim()
+		if (!dirName) continue
+		def extraJava = rootProject.file("${dirName}/src/client/java")
+		def extraRes = rootProject.file("${dirName}/src/client/resources")
+		if (extraJava.exists()) clientJavaDirs << extraJava
+		if (extraRes.exists()) clientResDirs << extraRes
+	}
+}
+
+sourceSets {
+	main {
+		resources.srcDirs = [rootProject.file('core/src/main/resources')]
+	}
+	client {
+		java.srcDirs = clientJavaDirs
+		resources.srcDirs = clientResDirs
+	}
+	test {
+		def testDirs = [rootProject.file('core/src/test/java')]
+		def adapterTestDir = rootProject.file("adapters/${adapterName}/src/test/java")
+		if (adapterTestDir.exists()) {
+			testDirs << adapterTestDir
+		}
+		java.srcDirs = testDirs
+		compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+		runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+	}
+}
+
+dependencies {
+	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+	useJUnitPlatform()
+}
+
+def hasSodiumApi = project.findProperty('has_sodium_api')?.toString() == 'true'
+def mcDep = project.findProperty('mc_dep')?.toString() ?: mcVersion
+def loaderDep = project.findProperty('loader_dep')?.toString() ?: '>=0.16.10'
+def javaDep = ">=${javaRelease}"
+def javaCompat = "JAVA_${javaRelease}"
+
+processResources {
+	inputs.property "version", project.version
+	inputs.property "mc_version", mcVersion
+	inputs.property "mc_dep", mcDep
+	inputs.property "loader_dep", loaderDep
+	inputs.property "java_dep", javaDep
+	inputs.property "has_sodium_api", hasSodiumApi
+
+	filesMatching("fabric.mod.json") {
+		expand(version: project.version)
+	}
+	filesMatching("pixelscale-meta.properties") {
+		expand(mod_version: modVer, mc_version: mcVersion)
+	}
+	doLast {
+		def fmj = new File(destinationDir, "fabric.mod.json")
+		if (fmj.exists()) {
+			def json = new JsonSlurper().parse(fmj)
+			json.depends.minecraft = mcDep
+			json.depends.fabricloader = loaderDep
+			json.depends.java = javaDep
+			if (hasSodiumApi) {
+				json.entrypoints['sodium:config_api_user'] = [
+					"com.pixelscale.client.compat.PixelScaleSodiumConfig"
+				]
+			}
+			fmj.write(JsonOutput.prettyPrint(JsonOutput.toJson(json)) + "\n", "UTF-8")
+		}
+	}
+}
+
+processClientResources {
+	inputs.property "java_compat", javaCompat
+
+	filesMatching("pixelscale.client.mixins.json") {
+		expand(java_compat: javaCompat)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = javaRelease
+}
+
+java {
+	def jv = JavaVersion.toVersion(javaRelease)
+	sourceCompatibility = jv
+	targetCompatibility = jv
+}
+
+jar {
+	def modArtifact = "${rootProject.property('archives_base_name')}-${project.version}"
+	if (rootProject.file("LICENSE").exists()) {
+		from(rootProject.file("LICENSE")) {
+			rename { "${it}_pixelscale" }
+		}
+	}
+}

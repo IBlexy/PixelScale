@@ -1,0 +1,18 @@
+apply from: file('../subproject-base.gradle')
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	compileOnly "maven.modrinth:iris:${project.iris_version}"
+	compileOnly "maven.modrinth:sodium:${project.sodium_version}"
+	compileOnly "maven.modrinth:modmenu:${project.modmenu_version}"
+}
+
+tasks.register('collectReleaseJar', Copy) {
+	dependsOn tasks.named('build')
+	from(tasks.named('jar').map { it.archiveFile })
+	into(rootProject.layout.buildDirectory.dir("release"))
+	rename { "pixelscale-${rootProject.mod_version}+mc${project.minecraft_version}-fabric.jar" }
+}
