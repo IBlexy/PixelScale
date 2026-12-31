@@ -41,41 +41,39 @@ jobs:
           set -euo pipefail
           base_cache="$HOME/.gradle/caches/minecraftforge/forgegradle/mavenizer/caches/maven"
           fetch_one() {
-            local bucket="$1" rel="$2" optional="$3"
+            local bucket="$1" rel="$2" repo="$3"
             local dst="$base_cache/$bucket/$rel"
             if [ -s "$dst" ]; then return 0; fi
             mkdir -p "$(dirname "$dst")"
-            local tmp="$dst.tmp.$$"
-            if curl -fsSL --retry 4 --retry-delay 2 --connect-timeout 20 --max-time 60 \
-                "https://maven.minecraftforge.net/$rel" -o "$tmp" \
-              || curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 60 \
-                "https://repo.maven.apache.org/maven2/$rel" -o "$tmp"; then
+            local tmp="$dst.tmp"
+            if curl -4 -fsSL --retry 4 --retry-delay 3 --connect-timeout 20 --max-time 60 \
+                "${repo}/${rel}" -o "$tmp"; then
               mv "$tmp" "$dst"
               sha1sum "$dst" | awk '{printf "%s", $1}' > "$dst.sha1"
             else
               rm -f "$tmp"
-              if [ "$optional" != "opt" ]; then
-                echo "Failed to pre-warm required artifact: $rel" >&2
-                return 1
-              fi
+              echo "Warning: pre-warm skipped for $rel (Gradle will retry)"
             fi
           }
-          export base_cache
-          export -f fetch_one
 
-          jobs_file="$(mktemp)"
+          forge_repo="https://maven.minecraftforge.net"
+          central_repo="https://repo.maven.apache.org/maven2"
+
           for rel in \
             "net/minecraftforge/ForgeAutoRenamingTool/1.0.8/ForgeAutoRenamingTool-1.0.8-all.jar" \
             "net/minecraftforge/ForgeAutoRenamingTool/1.1.0/ForgeAutoRenamingTool-1.1.0-all.jar" \
             "net/minecraftforge/installertools/1.2.0/installertools-1.2.0-fatjar.jar" \
             "net/minecraftforge/installertools/1.3.2/installertools-1.3.2-fatjar.jar" \
             "net/minecraftforge/mergetool/1.2.3/mergetool-1.2.3-fatjar.jar" \
-            "net/minecraftforge/mergetool/1.2.5/mergetool-1.2.5-fatjar.jar" \
+            "net/minecraftforge/mergetool/1.2.5/mergetool-1.2.5-fatjar.jar"; do
+            fetch_one mcp-tools "$rel" "$forge_repo"
+          done
+          for rel in \
             "org/vineflower/vineflower/1.10.1/vineflower-1.10.1.jar" \
             "org/vineflower/vineflower/1.11.1/vineflower-1.11.1.jar" \
             "org/vineflower/vineflower/1.11.2/vineflower-1.11.2.jar" \
             "org/vineflower/vineflower/1.12.0/vineflower-1.12.0.jar"; do
-            printf 'mcp-tools %s req\n' "$rel" >> "$jobs_file"
+            fetch_one mcp-tools "$rel" "$central_repo"
           done
 
           for rel in \
@@ -92,7 +90,7 @@ jobs:
             "de/oceanlabs/mcp/mcp_config/26.3-20260918.230105/mcp_config-26.3-20260918.230105.zip" \
             "de/oceanlabs/mcp/mcp_config/26.4-20261208.100910/mcp_config-26.4-20261208.100910.zip" \
             "de/oceanlabs/mcp/mcp_config/26.4.1-20261217.124356/mcp_config-26.4.1-20261217.124356.zip"; do
-            printf 'forge %s opt\n' "$rel" >> "$jobs_file"
+            fetch_one forge "$rel" "$forge_repo"
           done
 
           for props in forge/versions/*/gradle.properties; do
@@ -100,20 +98,14 @@ jobs:
             fg="$(grep '^forge_version=' "$props" | cut -d= -f2 | tr -d '\r')"
             obf="$(grep '^is_obfuscated=' "$props" | cut -d= -f2 | tr -d '\r')"
             ver="${mc}-${fg}"
-            printf 'forge net/minecraftforge/forge/%s/forge-%s-userdev.jar req\n' "$ver" "$ver" >> "$jobs_file"
-            printf 'forge net/minecraftforge/forge/%s/forge-%s-sources.jar req\n' "$ver" "$ver" >> "$jobs_file"
+            fetch_one forge "net/minecraftforge/forge/${ver}/forge-${ver}-userdev.jar" "$forge_repo"
+            fetch_one forge "net/minecraftforge/forge/${ver}/forge-${ver}-sources.jar" "$forge_repo"
             if [ "$obf" = "true" ]; then
-              printf 'forge net/minecraftforge/forge/%s/forge-%s-universal-srg.jar req\n' "$ver" "$ver" >> "$jobs_file"
+              fetch_one forge "net/minecraftforge/forge/${ver}/forge-${ver}-universal-srg.jar" "$forge_repo"
             else
-              printf 'forge net/minecraftforge/forge/%s/forge-%s-universal.jar req\n' "$ver" "$ver" >> "$jobs_file"
+              fetch_one forge "net/minecraftforge/forge/${ver}/forge-${ver}-universal.jar" "$forge_repo"
             fi
-            for mod in fmlcore fmlearlydisplay fmlloader javafmllanguage lowcodelanguage mclanguage forge-transformers; do
-              printf 'forge net/minecraftforge/%s/%s/%s-%s.jar opt\n' "$mod" "$ver" "$mod" "$ver" >> "$jobs_file"
-            done
           done
-
-          xargs -P 8 -n 3 bash -c 'fetch_one "$1" "$2" "$3"' _ < "$jobs_file"
-          rm -f "$jobs_file"
 
       - name: Build & Audit Forge (MC 1.21.1 - 26.4.1, 11 JARs)
         shell: bash
