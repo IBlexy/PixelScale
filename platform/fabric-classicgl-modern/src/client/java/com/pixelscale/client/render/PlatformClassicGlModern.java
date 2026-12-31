@@ -39,16 +39,7 @@ public final class PlatformClassicGlModern implements PixelScalePlatform {
 	public Object getOrResizeScaledWorldTarget(Object existing, int width, int height) {
 		TextureTarget target = (existing instanceof TextureTarget t) ? t : null;
 		if (target == null) {
-			return new TextureTarget(width, height, true) {
-				@Override
-				public void bindWrite(boolean setViewport) {
-					if (IrisCompatBridge.isShadowPassActive()) {
-						super.bindWrite(false);
-						return;
-					}
-					super.bindWrite(setViewport || !IrisCompatBridge.isShaderPackInUse());
-				}
-			};
+			return new ScaledTextureTarget(width, height);
 		}
 		if (target.width != width || target.height != height) {
 			target.resize(width, height);
@@ -113,5 +104,20 @@ public final class PlatformClassicGlModern implements PixelScalePlatform {
 	public boolean isGuiScreenOpen() {
 		Minecraft mc = Minecraft.getInstance();
 		return mc != null && mc.screen != null && !mc.screen.getClass().getName().endsWith("PixelScaleScreen");
+	}
+
+	private static final class ScaledTextureTarget extends TextureTarget {
+		ScaledTextureTarget(int width, int height) {
+			super(width, height, true);
+		}
+
+		@Override
+		public void bindWrite(boolean setViewport) {
+			if (IrisCompatBridge.isShadowPassActive()) {
+				super.bindWrite(false);
+				return;
+			}
+			super.bindWrite(setViewport || !IrisCompatBridge.isShaderPackInUse());
+		}
 	}
 }
